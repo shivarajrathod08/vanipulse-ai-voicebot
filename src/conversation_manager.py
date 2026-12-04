@@ -358,7 +358,11 @@ class ConversationManager:
                 conversation_id=conversation_id,
                 event_type="language_switched",
                 language=new_language,
-                payload={"trigger": trigger, "confidence": confidence},
+                payload={
+                    "scenario": state.scenario,
+                    "trigger": trigger,
+                    "confidence": confidence,
+                },
             )
         return switched
 
@@ -407,6 +411,8 @@ class ConversationManager:
                 event_type="scope_violation" if scope_status != "in_scope" else "user_turn",
                 language=language,
                 payload={
+                    "scenario": state.scenario,
+                    "user_interaction": text,
                     "intent": state.user_intent,
                     "scope_status": scope_status,
                     "entities": state.entities_extracted,
@@ -446,7 +452,11 @@ class ConversationManager:
                 conversation_id=conversation_id,
                 event_type="assistant_turn",
                 language=language,
-                payload={"scope_status": scope_status},
+                payload={
+                    "scenario": state.scenario,
+                    "agent_response": text,
+                    "scope_status": scope_status,
+                },
             )
         return turn
 
@@ -477,17 +487,23 @@ class ConversationManager:
     def record_error(self, conversation_id: str, error_code: str, message: str) -> None:
         """Increment session error counter and emit audit log without raw traces."""
         lang: LanguageCode = "en"
+        scenario_name = "presale"
         with self._lock:
             state = self._sessions.get(conversation_id)
             if state:
                 state.error_count += 1
                 lang = state.current_language
+                scenario_name = state.scenario
         if self._audit:
             self._audit.log_event(
                 conversation_id=conversation_id,
                 event_type="error",
                 language=lang,
-                payload={"error_code": error_code, "message": message},
+                payload={
+                    "scenario": scenario_name,
+                    "error_code": error_code,
+                    "message": message,
+                },
             )
 
     def end_session(self, conversation_id: str) -> ConversationState | None:

@@ -24,10 +24,49 @@ _OPENAI_TTS_INSTRUCTIONS_HI = (
 
 
 class TTSEngineFactory:
-    """Creates and dynamically switches TTS voices between Indian English and Hindi."""
+    """Creates and dynamically switches TTS voices between Indian English and Hindi.
+
+    Note on Indian accent fidelity:
+    - ``sarvam`` (``bulbul:v3``) natively targets ``en-IN`` and ``hi-IN`` Indian voices.
+    - ``elevenlabs`` supports custom Indian English / Hindi voice IDs configured via env vars.
+    - ``openai`` (``gpt-4o-mini-tts``) receives explicit Indian English / Hindi style
+      instructions on a best-effort basis; native Indian accent is not guaranteed by OpenAI.
+    """
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
+
+    def describe_voice_profile(self, language: LanguageCode) -> dict[str, object]:
+        """Return non-sensitive metadata describing the active TTS voice configuration."""
+        provider = self.settings.tts_provider
+        if provider == "sarvam":
+            return {
+                "provider": "sarvam",
+                "model": self.settings.sarvam_tts_model,
+                "speaker": self.settings.sarvam_tts_speaker,
+                "locale": "hi-IN" if language == "hi" else "en-IN",
+                "native_indian_accent_supported": True,
+            }
+        if provider == "elevenlabs":
+            return {
+                "provider": "elevenlabs",
+                "model": self.settings.elevenlabs_model,
+                "voice_id": (
+                    self.settings.elevenlabs_voice_id_hi
+                    if language == "hi"
+                    else self.settings.elevenlabs_voice_id_en
+                ),
+                "locale": "hi-IN" if language == "hi" else "en-IN",
+                "native_indian_accent_supported": "depends_on_configured_voice_id",
+            }
+        return {
+            "provider": "openai",
+            "model": self.settings.openai_tts_model,
+            "voice": self.settings.openai_tts_voice,
+            "locale": "hi-IN" if language == "hi" else "en-IN",
+            "native_indian_accent_supported": False,
+            "accent_guidance_mode": "prompt_instructions",
+        }
 
     def create_tts(self, initial_language: LanguageCode = "en") -> Any:
         """Instantiate the configured streaming TTS engine."""

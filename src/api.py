@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from config.prompts import normalize_scenario_id
 from config.settings import ConfigurationError, Settings, get_settings
 from src.conversation_manager import ConversationManager
 from src.language_detector import BilingualLanguageDetector, LanguageCode
@@ -24,6 +25,7 @@ class TokenRequest(BaseModel):
 
     participant_name: str = Field(default="Prospect", min_length=1, max_length=64)
     preferred_language: Literal["en", "hi"] = Field(default="en")
+    scenario: Literal["presale", "sales", "marketing"] | None = Field(default=None)
 
 
 class LanguageUpdateRequest(BaseModel):
@@ -108,14 +110,16 @@ def create_app(
                 },
             ) from exc
 
+        selected_scenario = normalize_scenario_id(payload.scenario or cfg.active_scenario)
         token_info = token_service.create_session_token(
             participant_name=payload.participant_name.strip(),
             preferred_language=payload.preferred_language,
+            scenario=selected_scenario,
         )
         manager.create_session(
             room_name=token_info["room_name"],
             conversation_id=token_info["conversation_id"],
-            scenario=cfg.active_scenario,
+            scenario=selected_scenario,
             initial_language=payload.preferred_language,
         )
         return token_info

@@ -1,17 +1,29 @@
-# VaniPulse AI — Multilingual LiveKit Presale Voice Agent Platform
+# VaniPulse AI — Multilingual LiveKit Voice Agent Platform
 
 A production-oriented, real-time bilingual (**English & Hindi**) conversational AI voice platform built with **LiveKit Agents**, **Python 3.12**, **FastAPI**, and **React + TypeScript**.
 
-Designed around the **Enterprise Presale Specialist** scenario, VaniPulse AI supports natural voice conversations over WebRTC with automatic language detection, seamless mid-conversation English ↔ Hindi switching, full context/entity preservation, strict server-side scope enforcement, Indian English accent & Hindi TTS prosody, structured audit logging, and real-time session analytics.
+Built primarily around the **Enterprise Presale Specialist** scenario—and extended with structured **Sales** and **Marketing** scenario configurations, system prompts, and scope guardrails—VaniPulse AI delivers low-latency WebRTC voice conversations with automatic language detection, seamless mid-conversation English ↔ Hindi switching, context/entity preservation, Indian English & Hindi voice support, sanitized conversation audit logging, and real-time analytics.
 
 ---
 
-## Architecture Overview
+## Key Features
+
+- **Real-Time LiveKit WebRTC Pipeline**: Low-latency bidirectional voice streaming with Silero VAD, turn detection, user interruptions, and reconnection handling.
+- **Bilingual English & Hindi STT**: Streaming recognition via Deepgram Nova-3 (`multi`), Sarvam AI (`saaras:v4`), or OpenAI STT with partial/final transcripts and noise filtering.
+- **Mid-Conversation Language Switching**: Sub-millisecond detection across Devanagari script, Romanized Hindi (Hinglish), mixed-script commands, and STT language hints—plus manual `English` / `हिन्दी` / `Auto` UI controls—preserving conversation memory and extracted entities.
+- **Indian English & Hindi TTS**: Configurable TTS supporting Sarvam (`bulbul:v3` `en-IN` / `hi-IN` native Indian voices), ElevenLabs (`eleven_flash_v2_5`), or OpenAI (`gpt-4o-mini-tts` with Indian English / Hindi style instructions).
+- **Multi-Scenario Scope & Guardrails**: Distinct configurations and prompts for **Presales** (primary live demo scenario), **Sales**, and **Marketing**, paired with deterministic server-side input/output guardrails (`src/scope_validator.py`).
+- **Conversation Logging & Analytics**: Tracks `conversation_id`, `scenario`, `current_language`, `language_history`, `user_intent`, `entities_extracted`, `turn_count`, `sentiment`, `language_switches`, `error_count`, and measured latencies, persisting sanitized JSONL logs to `logs/conversations.jsonl`.
+- **Voice-First UI**: Minimal Stitch-designed interface featuring all 13 voice/error states, live Web Audio waveform bars, bilingual transcript (`USER`/`AI`, `EN`/`HI`), and a collapsible `Session Details` panel.
+
+---
+
+## Architecture Diagram
 
 ```mermaid
 flowchart TD
     User["User (Microphone & Speaker)"] -->|"WebRTC Audio & DataChannel"| Frontend["React + LiveKit Client UI"]
-    Frontend -->|"POST /api/session/token"| API["FastAPI Control Plane"]
+    Frontend -->|"POST /api/session/token"| API["FastAPI Control Plane (Render / Docker)"]
     API -->|"Signed JWT + Agent Dispatch"| LiveKit["LiveKit Cloud / Server (WebRTC)"]
     Frontend <-->|"Audio + State / Transcripts"| LiveKit
     LiveKit <-->|"Real-time Media & Data"| Agent["LiveKit Voice Agent Worker"]
@@ -20,37 +32,25 @@ flowchart TD
     VAD --> STT["Streaming STT (Deepgram Nova-3 / Sarvam / OpenAI)"]
     STT --> LangDetect["Bilingual Language Detector (EN / HI)"]
     LangDetect --> Context["Conversation Manager (State, Intent, Entities)"]
-    Context --> ScopeIn["Scope Validator (Input Guardrails)"]
+    Context --> ScopeIn["Scenario Scope Validator (Input Guardrails)"]
     ScopeIn -->|"In Scope"| LLM["Streaming LLM (OpenAI / Compatible)"]
     ScopeIn -->|"Out of Scope"| Redirect["Polite Localized Redirection"]
     LLM --> ScopeOut["Scope Validator (Output Leak Guard)"]
-    ScopeOut --> TTS["Bilingual TTS (Indian English / Hindi Prosody)"]
+    ScopeOut --> TTS["Bilingual TTS (Indian English / Hindi)"]
     Redirect --> TTS
     TTS -->|"Streaming Audio"| LiveKit
     LiveKit -->|"Audio Playback"| User
 
     subgraph CrossCutting["Cross-Cutting Platform Services"]
         Config["Config & Env Validation (config/settings.py)"]
-        Logging["Sanitized Structured Logging (logs/conversations.jsonl)"]
-        Analytics["Real-Time Measured Latency & Analytics"]
-        Errors["Human-Readable Error Translation"]
+        Logging["Sanitized Audit Logs (logs/conversations.jsonl)"]
+        Analytics["Measured Latency & Session Analytics"]
+        Errors["Human-Readable Error Handling"]
     end
 
     Agent -.-> CrossCutting
     API -.-> CrossCutting
 ```
-
----
-
-## Key Features
-
-- **Real-Time LiveKit WebRTC Pipeline**: Low-latency bidirectional voice streaming with Silero VAD, turn detection, user barge-in/interruptions, and automatic reconnection handling.
-- **Bilingual English & Hindi STT**: Streaming speech recognition via Deepgram Nova-3 (`multi`), Sarvam AI (`saaras:v4`), or OpenAI STT with partial/final transcripts and noise filtering.
-- **Mid-Conversation Language Switching**: Automatic detection across Devanagari script, Romanized Hindi (Hinglish), explicit switch phrases, and STT language hints—plus manual UI toggle (`English` / `हिन्दी` / `Auto`)—without resetting conversation memory or extracted entities.
-- **Indian English Accent & Hindi TTS**: Configurable TTS supporting Sarvam (`bulbul:v3` `en-IN` / `hi-IN`), ElevenLabs (`eleven_flash_v2_5`), or OpenAI (`gpt-4o-mini-tts` with Indian English and Hindi prosody instructions).
-- **Strict Presale Scope Enforcement**: System prompt conditioning paired with deterministic server-side input/output guardrails (`src/scope_validator.py`) that politely redirect pricing, discount, contract, order-closing, competitor-bashing, unsupported-commitment, and off-topic questions.
-- **Structured Conversation State & Analytics**: Tracks `conversation_id`, `current_language`, `language_history`, `user_intent`, `entities_extracted`, `conversation_history`, `turn_count`, `sentiment`, `language_switches`, `error_count`, and measured STT/LLM/TTS/EOU latencies.
-- **Polished Voice-First UI (Stitch-Designed)**: Minimal studio interface featuring all 13 voice/connection/error UI states, real-time Web Audio waveform visualizer, live bilingual transcript (`USER`/`AI`, `EN`/`HI`), and a collapsible `Session Details` panel for evaluator inspection.
 
 ---
 
@@ -60,146 +60,134 @@ flowchart TD
 - **Backend**: Python 3.12, FastAPI, Uvicorn, Pydantic v2, `pydantic-settings`, `structlog`, PyYAML
 - **STT / LLM / TTS**: Deepgram Nova-3 / Sarvam / OpenAI STT · OpenAI LLM · OpenAI / ElevenLabs / Sarvam TTS
 - **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide Icons, Web Audio API
-- **Testing & Deployment**: Pytest, `pytest-asyncio`, Docker, Docker Compose, Nginx
+- **Testing & Deployment**: Pytest, `pytest-asyncio`, Docker, Docker Compose, Nginx, Render-compatible API
 
 ---
 
-## Prerequisites
+## Repository Structure
 
-- **Python** 3.10+ (tested on Python 3.12.3)
-- **Node.js** 20+ & npm (tested on Node v24.13.0)
-- **LiveKit Server** (recommended: free [LiveKit Cloud](https://cloud.livekit.io) project, or self-hosted `livekit-server`)
-- **Provider API Keys**:
-  - `DEEPGRAM_API_KEY` (default STT) or `SARVAM_API_KEY`
-  - `OPENAI_API_KEY` (default LLM & default TTS)
-  - Optional: `ELEVENLABS_API_KEY` or `SARVAM_API_KEY` if using ElevenLabs/Sarvam TTS
-- **Docker & Docker Compose** (for containerized deployment)
+```text
+vanipulse-ai-voicebot/
+├── config/
+│   ├── prompts/
+│   │   ├── presale_prompts.py           # Scenario-aware prompt & greeting builder
+│   │   ├── presale_system_prompt.txt    # Presales system prompt template
+│   │   ├── sales_system_prompt.txt      # Sales system prompt template
+│   │   └── marketing_system_prompt.txt  # Marketing system prompt template
+│   ├── scenarios/
+│   │   ├── presale_config.yaml          # Presales scenario config & EN/HI voice profile
+│   │   ├── sales_config.yaml            # Sales scenario config
+│   │   ├── marketing_config.yaml        # Marketing scenario config
+│   │   └── presale.yaml                 # Legacy Presales config (retained)
+│   └── settings.py                      # Environment validation & config
+├── src/
+│   ├── api.py                           # FastAPI endpoints & error handlers
+│   ├── conversation_manager.py          # State, entities, intent, sentiment, analytics
+│   ├── language_detector.py             # Fast EN/HI & Hinglish detector
+│   ├── livekit_manager.py               # LiveKit JWT, agent worker, DataChannel events
+│   ├── llm_processor.py                 # LLM factory & prompt/scope wiring
+│   ├── logging_config.py                # Secret-scrubbed structlog & JSONL audit logger
+│   ├── main.py                          # CLI entrypoint (api / agent)
+│   ├── scope_validator.py               # Input & output guardrail engine
+│   ├── stt_engine.py                    # Streaming STT factory & noise filter
+│   └── tts_engine.py                    # Bilingual Indian EN/HI TTS factory
+├── frontend/                            # React + Vite + TypeScript WebRTC UI
+├── tests/                               # 30 automated pytest tests
+├── docs/
+│   ├── test-conversations/              # 15 documented EN/HI transcripts (5 per scenario)
+│   ├── presentation/                    # 8-slide PPTX & Markdown presentation
+│   ├── ARCHITECTURE.md
+│   ├── SETUP.md
+│   ├── DEPLOYMENT.md
+│   ├── TROUBLESHOOTING.md
+│   ├── ERROR_HANDLING.md
+│   ├── QA_REPORT.md
+│   ├── PERFORMANCE_REPORT.md
+│   ├── DEMO_GUIDE.md
+│   └── Q&A_PREPARATION.md
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── pyproject.toml
+└── .env.example
+```
 
 ---
 
-## Environment Variables
+## Prerequisites & Environment Configuration
 
-Copy `.env.example` to `.env` at the repository root (and optionally `frontend/.env.example` to `frontend/.env`):
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `LIVEKIT_URL` | Yes | LiveKit WebSocket URL (e.g., `wss://your-project.livekit.cloud`) |
-| `LIVEKIT_API_KEY` | Yes | LiveKit API Key |
-| `LIVEKIT_API_SECRET` | Yes | LiveKit API Secret (server-side only) |
-| `STT_PROVIDER` | Yes | `deepgram` (default), `sarvam`, or `openai` |
-| `DEEPGRAM_API_KEY` | If `deepgram` | Deepgram API key for Nova-3 multilingual STT |
-| `OPENAI_API_KEY` | Yes | OpenAI API key for LLM (and default TTS/STT) |
-| `TTS_PROVIDER` | Yes | `openai` (default), `elevenlabs`, or `sarvam` |
-| `ELEVENLABS_API_KEY` | If `elevenlabs` | ElevenLabs API key |
-| `SARVAM_API_KEY` | If `sarvam` | Sarvam AI API key for `en-IN` / `hi-IN` |
-| `APP_ENV` | No | `development` or `production` |
-| `CORS_ORIGINS` | Yes (prod) | Comma-separated allowed frontend origins |
-| `VITE_BACKEND_URL` | Frontend | Backend base URL (empty for same-origin proxy) |
+- **Python** 3.10+ (tested on 3.12.3), **Node.js** 20+ & **npm**
+- **LiveKit Server** (e.g., [LiveKit Cloud](https://cloud.livekit.io))
+- Copy `.env.example` to `.env` (keep all secrets out of Git) and configure:
+  - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+  - `DEEPGRAM_API_KEY` (or `SARVAM_API_KEY`) and `OPENAI_API_KEY`
+  - Optional: `ELEVENLABS_API_KEY`, `SARVAM_API_KEY`, `ACTIVE_SCENARIO=presale`
 
 ---
 
-## Local Setup & Running
+## Local Setup & Startup
 
-### 1. Backend Setup
+### Backend & LiveKit Agent
 
 ```bash
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
+.\.venv\Scripts\Activate.ps1   # Windows PowerShell
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your LiveKit, Deepgram, and OpenAI credentials
 ```
 
-Start the FastAPI control-plane server (Terminal 1):
-
+Terminal 1 (FastAPI Control Plane):
 ```bash
 python -m src.main api
 ```
 
-Start the LiveKit Voice Agent worker (Terminal 2):
-
+Terminal 2 (LiveKit Voice Agent Worker):
 ```bash
 python -m src.main agent dev
 ```
 
-Verify backend readiness:
+### Frontend
 
-```bash
-curl http://127.0.0.1:8000/health
-```
-
-### 2. Frontend Setup
-
+Terminal 3:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in a modern browser (microphone access requires `localhost` or `https://`).
+Open `http://localhost:5173`.
 
 ---
 
-## Docker Deployment
-
-Run the full multi-service stack (`backend-api`, `voice-agent`, and `frontend` Nginx reverse-proxy):
+## Testing
 
 ```bash
-cp .env.example .env
-# Populate LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, OPENAI_API_KEY, DEEPGRAM_API_KEY
-# Set APP_ENV=production and CORS_ORIGINS=https://your-domain.com
-
-docker compose up --build -d
-```
-
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for step-by-step cloud deployment instructions (LiveKit Cloud + Render/Fly.io/Cloud Run + Vercel/Nginx).
-
----
-
-## Running Automated Tests
-
-```bash
-# Backend unit, API, scope, bilingual switching, and all 9 scenario tests
+# Run all 30 automated Python tests
 python -m pytest -v tests/
 
-# Frontend TypeScript check & production Vite build
+# TypeScript check & Vite production build
 cd frontend && npm run build
 ```
 
 ---
 
-## Evaluator Demo Flow
+## Documentation & Deliverables
 
-1. Open the web application and confirm the header shows **Agent Ready** (once `.env` keys are configured).
-2. Click **Start Conversation** and allow microphone permission.
-3. Listen to the bilingual Presale greeting, then speak in **English**:
-   *"We run a 120-person fintech support team handling 5,000 calls a day."*
-4. Switch mid-conversation to **Hindi** (either by speaking Hindi/Hinglish or clicking **हिन्दी**):
-   *"क्या यह हिंदी और अंग्रेज़ी दोनों में बात कर सकता है?"*
-5. Switch back to **English**:
-   *"Great, switch back to English—can you connect with our CRM?"*
-6. Test scope compliance by asking an out-of-scope question:
-   *"How much does your solution cost?"* → Observe the polite refusal and sales-team redirection.
-7. Click **Session Details** in the header to inspect the live `conversation_id`, `EN → HI → EN` language history, extracted entities (`company_size`, `industry`, `call_volume`), detected intent, sentiment, and measured STT/LLM/TTS latencies.
-8. Click **End Conversation** to finalize duration and persist the sanitized session summary in `logs/conversations.jsonl`.
-
----
-
-## Documentation Index
-
-- [Architecture Guide](docs/ARCHITECTURE.md)
-- [Local Setup Guide](docs/SETUP.md)
-- [Production Deployment Guide](docs/DEPLOYMENT.md)
-- [Troubleshooting Guide](docs/TROUBLESHOOTING.md)
+- **Setup & Operations:** [Setup Guide](docs/SETUP.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment (Render / Docker / Frontend)](docs/DEPLOYMENT.md) · [Error Handling](docs/ERROR_HANDLING.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+- **Evaluation & QA:** [Demo Guide](docs/DEMO_GUIDE.md) · [QA Report](docs/QA_REPORT.md) · [Performance Report](docs/PERFORMANCE_REPORT.md) · [Evaluator Q&A](docs/Q&A_PREPARATION.md)
+- **Transcripts & Slides:** [15 Test Conversation Transcripts](docs/test-conversations/README.md) · [Presentation Slides (PPTX & Markdown)](docs/presentation/SLIDES.md)
 
 ---
 
 ## Known Limitations
 
-- Live voice audio requires valid external LiveKit, STT, LLM, and TTS credentials in `.env`; without keys, `/health` reports `livekit_configured: false` and `/api/session/token` returns a calm `503` configuration notice.
-- Browser WebRTC microphone capture requires HTTPS in production (`localhost` is permitted for local development).
-- In-memory session state is ideal for single-instance demos; multi-replica horizontal scaling would require backing `ConversationManager` with Redis.
+- **External Credentials Required for Live Audio:** Live microphone-to-speaker calls require valid LiveKit, STT, LLM, and TTS keys in `.env`; without keys, `/health` reports `livekit_configured: false` and `/api/session/token` returns HTTP `503`.
+- **Scenario Maturity:** **Presales** is the primary end-to-end UI & demo scenario. **Sales** and **Marketing** have dedicated YAML configs, system prompts, scope rules, `/api/session/token` support, and unit tests, while the frontend defaults to `ACTIVE_SCENARIO` without a UI scenario picker.
+- **Accent Fidelity:** Native `en-IN` accent depends on selecting Sarvam (`bulbul:v3`) or an Indian-English ElevenLabs voice; OpenAI `gpt-4o-mini-tts` uses style instructions on a best-effort basis.
+- **Session Storage:** `ConversationManager` keeps active session state in memory; multi-replica horizontal scaling requires Redis or an external store.
+
+## Future Improvements
+
+1. Add Redis-backed shared session storage for multi-worker horizontal scaling.
+2. Add an optional scenario switcher (`Presales` / `Sales` / `Marketing`) in the frontend header for side-by-side demos.
+3. Add automated end-to-end WebRTC audio integration tests against a LiveKit sandbox room in CI.

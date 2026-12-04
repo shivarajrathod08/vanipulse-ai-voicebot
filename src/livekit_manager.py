@@ -23,7 +23,7 @@ from livekit.agents import (
 )
 from livekit.plugins import silero
 
-from config.prompts.presale_prompts import get_greeting_text
+from config.prompts.presale_prompts import get_greeting_text, normalize_scenario_id
 from config.settings import Settings
 from src.conversation_manager import ConversationManager, ConversationState
 from src.language_detector import BilingualLanguageDetector, LanguageCode, normalize_stt_language
@@ -79,16 +79,18 @@ class LiveKitTokenService:
         participant_name: str = "Prospect",
         preferred_language: LanguageCode = "en",
         conversation_id: str | None = None,
+        scenario: str | None = None,
     ) -> dict[str, str]:
         """Create room, conversation ID, and signed LiveKit participant token."""
         cid = conversation_id or f"conv_{uuid.uuid4().hex[:10]}"
         room_name = f"vanipulse-{cid}"
         participant_identity = f"user_{uuid.uuid4().hex[:8]}"
+        active_scenario = normalize_scenario_id(scenario or self.settings.active_scenario)
 
         agent_metadata = json.dumps(
             {
                 "conversation_id": cid,
-                "scenario": self.settings.active_scenario,
+                "scenario": active_scenario,
                 "preferred_language": preferred_language,
             }
         )
@@ -129,7 +131,7 @@ class LiveKitTokenService:
             "room_name": room_name,
             "conversation_id": cid,
             "participant_identity": participant_identity,
-            "scenario": self.settings.active_scenario,
+            "scenario": active_scenario,
         }
 
 
@@ -236,7 +238,11 @@ class PresaleVoiceAgent(Agent):
                 "conversation_id": self.state.conversation_id,
             },
         )
-        greeting = get_greeting_text(self.state.current_language, self.settings.app_name)
+        greeting = get_greeting_text(
+            self.state.current_language,
+            self.settings.app_name,
+            scenario=self.state.scenario,
+        )
         self.session.say(greeting, allow_interruptions=True)
         await self.broadcast_analytics()
 
@@ -282,7 +288,9 @@ class PresaleVoiceAgent(Agent):
             )
 
         active_lang = self.state.current_language
-        scope_check = self.llm_processor.check_user_scope(user_text, active_lang)
+        scope_check = self.llm_processor.check_user_scope(
+            user_text, active_lang, scenario=self.state.scenario
+        )
 
         if not scope_check.allowed:
             self.conversation_manager.record_user_turn(
@@ -294,6 +302,12 @@ class PresaleVoiceAgent(Agent):
                 language_detection_ms=detection.latency_ms,
             )
             redirect_text = scope_check.redirect_for_language(active_lang)
+            self.conversation_manager.record_assistant_turn(
+                self.state.conversation_id,
+                redirect_text,
+                language=active_lang,
+                scope_status=f"redirect_{scope_check.category}",
+            )
             await self.publish_event(
                 TOPIC_STATE,
                 {
@@ -336,7 +350,7 @@ class PresaleVoiceAgent(Agent):
                 accumulated.append(text_piece)
                 joined = "".join(accumulated)
                 check = self.llm_processor.scope_validator.validate_agent_response(
-                    joined, language=self.state.current_language
+                    joined, language=self.state.current_language, scenario=self.state.scenario
                 )
                 if not check.allowed:
                     logger.warning(
@@ -393,11 +407,14 @@ def create_agent_server(
         preferred_lang: LanguageCode = (
             "hi" if job_meta.get("preferred_language") == "hi" else settings.default_language
         )
+        scenario_id = normalize_scenario_id(
+            str(job_meta.get("scenario") or settings.active_scenario)
+        )
 
         state = manager.get_session(conversation_id) or manager.create_session(
             room_name=ctx.room.name,
             conversation_id=conversation_id,
-            scenario=settings.active_scenario,
+            scenario=scenario_id,
             initial_language=preferred_lang,
         )
 
