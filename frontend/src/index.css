@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-headline: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-body);
+    background-color: #f8fafc;
+    color: #0f172a;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-headline {
+    font-family: var(--font-headline);
+  }
+
+  .font-mono-code {
+    font-family: var(--font-mono);
+  }
+}
+
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 0.78;
+  }
+}
+
+.animate-orb-breathe {
+  animation: orb-breathe 2.6s ease-in-out infinite;
+}

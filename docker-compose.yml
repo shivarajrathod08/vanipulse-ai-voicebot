@@ -1,0 +1,52 @@
+services:
+  backend-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vanipulse-api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - BACKEND_HOST=0.0.0.0
+      - BACKEND_PORT=8000
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./logs:/app/logs
+    command: ["python", "-m", "src.main", "api"]
+    restart: unless-stopped
+
+  voice-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vanipulse-agent
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+    volumes:
+      - ./logs:/app/logs
+    command: ["python", "-m", "src.main", "agent", "start"]
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
+        VITE_LIVEKIT_URL: ${VITE_LIVEKIT_URL:-}
+    container_name: vanipulse-frontend
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    restart: unless-stopped
